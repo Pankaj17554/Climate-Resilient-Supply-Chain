@@ -1,4 +1,5 @@
 import { store, isMongoReady } from '../services/dataStore.js';
+import { hashPassword, sanitizeUser } from '../services/passwordUtils.js';
 
 export async function getAdminOverview(_req, res) {
   try {
@@ -37,7 +38,7 @@ export async function getAdminOverview(_req, res) {
 export async function listUsers(_req, res) {
   try {
     const users = await store.listUsers();
-    return res.json({ users });
+    return res.json({ users: users.map(sanitizeUser) });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
@@ -45,12 +46,19 @@ export async function listUsers(_req, res) {
 
 export async function addUser(req, res) {
   try {
-    const { name, userId, role, buyerType, locationName, phone } = req.body || {};
-    if (!name || !userId || !['farmer', 'buyer', 'admin'].includes(role)) {
-      return res.status(400).json({ error: 'Valid name, userId, and role (farmer/buyer/admin) are required.' });
+    const { name, username, password, userId, role, buyerType, locationName, phone } = req.body || {};
+    if (!name || !username || !password || !['farmer', 'buyer', 'admin'].includes(role)) {
+      return res.status(400).json({
+        error: 'Valid name, username, password, and role (farmer/buyer/admin) are required.',
+      });
+    }
+    if (String(password).length < 4) {
+      return res.status(400).json({ error: 'Password must be at least 4 characters.' });
     }
     const user = await store.createUser({
       name,
+      username,
+      passwordHash: hashPassword(password),
       userId,
       role,
       buyerType,
@@ -58,7 +66,7 @@ export async function addUser(req, res) {
       phone,
       status: 'verified',
     });
-    return res.status(201).json({ user });
+    return res.status(201).json({ user: sanitizeUser(user) });
   } catch (err) {
     return res.status(400).json({ error: err.message });
   }
@@ -75,7 +83,7 @@ export async function updateUserStatus(req, res) {
     }
     const updated = await store.updateUserStatus(req.params.userId, status);
     if (!updated) return res.status(404).json({ error: 'User not found.' });
-    return res.json({ user: updated });
+    return res.json({ user: sanitizeUser(updated) });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

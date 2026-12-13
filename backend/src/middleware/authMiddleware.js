@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { store } from '../services/dataStore.js';
+import { sanitizeUser } from '../services/passwordUtils.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'cropwise-dev-secret-key-2026';
 
@@ -7,6 +8,7 @@ export function signToken(user) {
   return jwt.sign(
     {
       userId: user.userId,
+      username: user.username,
       name: user.name,
       role: user.role,
     },
@@ -30,7 +32,7 @@ export async function requireAuth(req, res, next) {
     if (user.status === 'suspended') {
       return res.status(403).json({ error: 'Your account is suspended. Contact Admin.' });
     }
-    req.user = user;
+    req.user = sanitizeUser(user);
     next();
   } catch (err) {
     return res.status(401).json({ error: 'Invalid or expired session token.' });

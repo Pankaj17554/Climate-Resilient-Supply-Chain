@@ -1,17 +1,70 @@
 import React, { useState } from 'react';
-import { Sprout, ShieldCheck, Store, MapPin, Navigation, Sparkles, ArrowRight, AlertCircle } from 'lucide-react';
+import {
+  Sprout,
+  ShieldCheck,
+  Store,
+  MapPin,
+  Navigation,
+  Sparkles,
+  ArrowRight,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Lock,
+  User,
+} from 'lucide-react';
 import { LANGUAGE_LIST } from '../locales';
 import { searchLocations } from '../data/locationService';
 
 const DEMO_CREDENTIALS = [
-  { userId: 'FARM-101', name: 'Ramesh Patil', roleKey: 'farmerRole', icon: Sprout, badge: 'Farmer' },
-  { userId: 'FARM-102', name: 'Sunita Deshmukh', roleKey: 'farmerRole', icon: Sprout, badge: 'Farmer' },
-  { userId: 'BUY-201', name: 'Hotel Mehfil Inn', roleKey: 'buyerRole', icon: Store, badge: 'Buyer' },
-  { userId: 'BUY-202', name: 'D-Mart Fresh Hub', roleKey: 'buyerRole', icon: Store, badge: 'Buyer' },
-  { userId: 'ADM-001', name: 'Admin Controller', roleKey: 'adminRole', icon: ShieldCheck, badge: 'Admin' },
+  {
+    userId: 'FARM-101',
+    username: 'ramesh',
+    password: 'farmer123',
+    name: 'Ramesh Patil',
+    role: 'farmer',
+    roleKey: 'farmerRole',
+    icon: Sprout,
+  },
+  {
+    userId: 'FARM-102',
+    username: 'sunita',
+    password: 'farmer123',
+    name: 'Sunita Deshmukh',
+    role: 'farmer',
+    roleKey: 'farmerRole',
+    icon: Sprout,
+  },
+  {
+    userId: 'BUY-201',
+    username: 'mehfil',
+    password: 'buyer123',
+    name: 'Hotel Mehfil Inn',
+    role: 'buyer',
+    roleKey: 'buyerRole',
+    icon: Store,
+  },
+  {
+    userId: 'BUY-202',
+    username: 'dmart',
+    password: 'buyer123',
+    name: 'D-Mart Fresh Hub',
+    role: 'buyer',
+    roleKey: 'buyerRole',
+    icon: Store,
+  },
+  {
+    userId: 'ADM-001',
+    username: 'admin',
+    password: 'admin123',
+    name: 'Admin Controller',
+    role: 'admin',
+    roleKey: 'adminRole',
+    icon: ShieldCheck,
+  },
 ];
 
-export default function LoginGate({
+export default function LoginPage({
   t,
   lang,
   onChangeLang,
@@ -19,11 +72,19 @@ export default function LoginGate({
   onSelectLocation,
   onUseGps,
   onLogin,
+  onRegister,
   loading,
   error,
 }) {
-  const [name, setName] = useState('Ramesh Patil');
-  const [userId, setUserId] = useState('FARM-101');
+  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [role, setRole] = useState('farmer');
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('ramesh');
+  const [password, setPassword] = useState('farmer123');
+  const [phone, setPhone] = useState('');
+  const [buyerType, setBuyerType] = useState('Hotel & Restaurant');
+  const [showPassword, setShowPassword] = useState(false);
+
   const [cityQuery, setCityQuery] = useState('');
   const [cityResults, setCityResults] = useState([]);
   const [searchingCity, setSearchingCity] = useState(false);
@@ -44,8 +105,31 @@ export default function LoginGate({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onLogin({ name, userId });
+    if (mode === 'register') {
+      onRegister({
+        name,
+        username,
+        password,
+        phone,
+        buyerType: role === 'buyer' ? buyerType : '',
+        role: role === 'admin' ? 'farmer' : role,
+      });
+    } else {
+      onLogin({ username, password, role });
+    }
   };
+
+  const roleOptions =
+    mode === 'register'
+      ? [
+          { id: 'farmer', label: t.login.farmerRole, icon: Sprout },
+          { id: 'buyer', label: t.login.buyerRole, icon: Store },
+        ]
+      : [
+          { id: 'farmer', label: t.login.farmerRole, icon: Sprout },
+          { id: 'buyer', label: t.login.buyerRole, icon: Store },
+          { id: 'admin', label: t.login.adminRole, icon: ShieldCheck },
+        ];
 
   return (
     <div className="min-h-screen flex flex-col justify-between p-3 sm:p-5 md:p-8 text-slate-900">
@@ -160,16 +244,41 @@ export default function LoginGate({
           </div>
         </div>
 
-        {/* Right: Credentials Gate */}
+        {/* Right: Username & Password + Role Gate */}
         <div className="lg:col-span-6">
           <form
             onSubmit={handleSubmit}
-            className="glass-light rounded-3xl p-6 md:p-8 shadow-2xl border border-white/70 space-y-4"
+            className="glass-light rounded-3xl p-5 sm:p-6 md:p-8 shadow-2xl border border-white/70 space-y-4"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-extrabold text-slate-900">{t.login.signIn}</h3>
-              <span className="text-xs font-semibold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">
-                JWT Role Guarded
+            {/* Sign In / Create Account Tabs */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex bg-slate-900/10 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setMode('login')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    mode === 'login' ? 'bg-white text-slate-900 shadow' : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  {t.login.signIn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    if (role === 'admin') setRole('farmer');
+                    setUsername('');
+                    setPassword('');
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                    mode === 'register' ? 'bg-white text-slate-900 shadow' : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  {t.login.register}
+                </button>
+              </div>
+              <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-full">
+                JWT RBAC
               </span>
             </div>
 
@@ -180,28 +289,112 @@ export default function LoginGate({
               </div>
             )}
 
+            {/* Role Selector */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">{t.login.nameLabel}</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t.login.namePlaceholder}
-                required
-                className="w-full bg-white/90 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">{t.login.selectRole}</label>
+              <div className={`grid gap-2 ${mode === 'register' ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                {roleOptions.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = role === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRole(opt.id)}
+                      className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-700 shadow'
+                          : 'bg-white/80 text-slate-800 border-slate-200 hover:bg-white'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {mode === 'register' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">{t.login.nameLabel}</label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t.login.namePlaceholder}
+                    required
+                    className="w-full bg-white/90 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+                {role === 'buyer' ? (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Business Type</label>
+                    <select
+                      value={buyerType}
+                      onChange={(e) => setBuyerType(e.target.value)}
+                      className="w-full bg-white/90 border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
+                    >
+                      <option value="Hotel & Restaurant">Hotel & Restaurant</option>
+                      <option value="Supermarket & Mall">Supermarket & Mall</option>
+                      <option value="Customer Society">Customer Society</option>
+                      <option value="Wholesale Buyer">Wholesale Buyer</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Phone (Optional)</label>
+                    <input
+                      type="text"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98..."
+                      className="w-full bg-white/90 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{t.login.usernameLabel}</label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={t.login.usernamePlaceholder}
+                  required
+                  autoComplete="username"
+                  className="w-full bg-white/90 border border-slate-300 rounded-xl pl-10 pr-3.5 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">{t.login.idLabel}</label>
-              <input
-                type="text"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value.toUpperCase())}
-                placeholder={t.login.idPlaceholder}
-                required
-                className="w-full bg-white/90 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">{t.login.passwordLabel}</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t.login.passwordPlaceholder}
+                  required
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  className="w-full bg-white/90 border border-slate-300 rounded-xl pl-10 pr-10 py-2.5 text-sm font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  aria-label="Toggle password visibility"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             <button
@@ -209,51 +402,54 @@ export default function LoginGate({
               disabled={loading}
               className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              <span>{loading ? 'Verifying...' : t.login.signIn}</span>
+              <span>{loading ? 'Verifying...' : mode === 'register' ? t.login.register : t.login.signIn}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
             {/* Quick Demo Credentials */}
-            <div className="pt-3 border-t border-slate-300/60">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">
-                {t.login.quickDemo}
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {DEMO_CREDENTIALS.map((cred) => {
-                  const Icon = cred.icon;
-                  const active = userId.toUpperCase() === cred.userId;
-                  return (
-                    <button
-                      key={cred.userId}
-                      type="button"
-                      onClick={() => {
-                        setName(cred.name);
-                        setUserId(cred.userId);
-                      }}
-                      className={`text-left px-3 py-2 rounded-xl border text-xs transition flex items-center gap-2.5 cursor-pointer ${
-                        active
-                          ? 'bg-emerald-600 text-white border-emerald-700 shadow'
-                          : 'bg-white/75 hover:bg-white text-slate-800 border-slate-200'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-bold truncate">{cred.name}</div>
-                        <div className={`text-[10px] font-mono ${active ? 'text-emerald-100' : 'text-slate-500'}`}>
-                          {cred.userId} • {t.login[cred.roleKey]}
+            {mode === 'login' && (
+              <div className="pt-3 border-t border-slate-300/60">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  {t.login.quickDemo}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {DEMO_CREDENTIALS.map((cred) => {
+                    const Icon = cred.icon;
+                    const active = username.toLowerCase() === cred.username;
+                    return (
+                      <button
+                        key={cred.userId}
+                        type="button"
+                        onClick={() => {
+                          setUsername(cred.username);
+                          setPassword(cred.password);
+                          setRole(cred.role);
+                        }}
+                        className={`text-left px-3 py-2 rounded-xl border text-xs transition flex items-center gap-2.5 cursor-pointer ${
+                          active
+                            ? 'bg-emerald-600 text-white border-emerald-700 shadow'
+                            : 'bg-white/75 hover:bg-white text-slate-800 border-slate-200'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="font-bold truncate">{cred.name}</div>
+                          <div className={`text-[10px] font-mono ${active ? 'text-emerald-100' : 'text-slate-500'}`}>
+                            {cred.username} / {cred.password} • {t.login[cred.roleKey]}
+                          </div>
                         </div>
-                      </div>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
           </form>
         </div>
       </main>
 
       <footer className="max-w-6xl w-full mx-auto text-center text-xs font-semibold text-slate-800/80">
-        47 Crops • 6 Languages • Live Open-Meteo Weather • Farmer, Buyer POS & Admin Transaction Monitor
+        47 Crops • 6 Languages • Live Open-Meteo Weather • Role-Based Farmer, Buyer POS & Admin Portal
       </footer>
     </div>
   );

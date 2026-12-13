@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Users,
   Package,
@@ -10,6 +10,7 @@ import {
   Ban,
   CheckCircle2,
   Search,
+  AlertCircle,
 } from 'lucide-react';
 import api from '../api/client';
 
@@ -20,13 +21,19 @@ export default function AdminConsole({ t }) {
   const [txFilter, setTxFilter] = useState('all');
   const [txSearch, setTxSearch] = useState('');
   const [toast, setToast] = useState('');
+  const [formError, setFormError] = useState('');
+  const [createdUser, setCreatedUser] = useState(null);
+  const addUserRef = useRef(null);
 
   // Add user form
   const [newUser, setNewUser] = useState({
     name: '',
+    username: '',
+    password: '',
     userId: '',
     role: 'farmer',
-    buyerType: '',
+    buyerType: 'Hotel & Restaurant',
+    phone: '',
     locationName: 'Nashik, Maharashtra',
   });
 
@@ -58,13 +65,30 @@ export default function AdminConsole({ t }) {
 
   const handleAddUser = async (e) => {
     e.preventDefault();
+    setFormError('');
+    setCreatedUser(null);
     try {
-      await api.post('/admin/users', newUser);
-      setNewUser({ name: '', userId: '', role: 'farmer', buyerType: '', locationName: 'Nashik, Maharashtra' });
+      const res = await api.post('/admin/users', newUser);
+      setCreatedUser({
+        ...res.data.user,
+        plainPassword: newUser.password,
+      });
+      setNewUser({
+        name: '',
+        username: '',
+        password: '',
+        userId: '',
+        role: 'farmer',
+        buyerType: 'Hotel & Restaurant',
+        phone: '',
+        locationName: 'Nashik, Maharashtra',
+      });
       await loadAdminData();
-      showNotice(`Added ${newUser.role} credential ${newUser.userId.toUpperCase()}!`);
+      showNotice(`Added ${res.data.user.role} @${res.data.user.username} (${res.data.user.userId})!`);
     } catch (err) {
-      showNotice(err.response?.data?.error || 'Could not add user');
+      const msg = err.response?.data?.error || 'Could not add user';
+      setFormError(msg);
+      showNotice(msg);
     }
   };
 
@@ -109,11 +133,21 @@ export default function AdminConsole({ t }) {
           <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">{t.admin.portalTitle}</h2>
           <p className="text-sm text-slate-200/85 mt-0.5">{t.admin.portalSub}</p>
         </div>
-        {overview?.databaseMode && (
-          <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-200">
-            Storage: {overview.databaseMode}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => addUserRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            Add New User
+          </button>
+          {overview?.databaseMode && (
+            <span className="text-xs font-bold px-3 py-1.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-200">
+              Storage: {overview.databaseMode}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Live Overview Cards */}
@@ -287,11 +321,27 @@ export default function AdminConsole({ t }) {
       {/* Add User + Account Directory */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Add User Form */}
-        <form onSubmit={handleAddUser} className="lg:col-span-4 glass-dark rounded-3xl p-5 space-y-3">
+        <form ref={addUserRef} onSubmit={handleAddUser} className="lg:col-span-4 glass-dark rounded-3xl p-5 space-y-3 border border-emerald-400/20">
           <div className="flex items-center gap-2 text-base font-bold text-white">
             <UserPlus className="w-5 h-5 text-emerald-300" />
             <span>{t.admin.addUser}</span>
           </div>
+          {formError && (
+            <div className="flex items-start gap-2 bg-rose-500/15 border border-rose-400/40 text-rose-200 px-3 py-2 rounded-xl text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
+          {createdUser && (
+            <div className="bg-emerald-500/15 border border-emerald-400/40 text-emerald-100 px-3 py-2.5 rounded-xl text-xs space-y-1">
+              <div className="font-bold">✅ User Created ({createdUser.userId})</div>
+              <div>
+                Login: <strong className="font-mono">@{createdUser.username}</strong> /{' '}
+                <strong className="font-mono">{createdUser.plainPassword}</strong> • Role:{' '}
+                <span className="capitalize font-bold">{createdUser.role}</span>
+              </div>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-bold text-slate-300 mb-1">Full / Business Name</label>
             <input
@@ -303,29 +353,79 @@ export default function AdminConsole({ t }) {
               className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
             />
           </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Username</label>
+              <input
+                type="text"
+                required
+                value={newUser.username}
+                onChange={(e) => setNewUser({ ...newUser, username: e.target.value })}
+                placeholder="e.g. kiran"
+                className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Password</label>
+              <input
+                type="password"
+                required
+                value={newUser.password}
+                onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                placeholder="Min 4 chars"
+                className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              />
+            </div>
+          </div>
           <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1">User ID</label>
+            <label className="block text-xs font-bold text-slate-300 mb-1">User ID (Optional)</label>
             <input
               type="text"
-              required
               value={newUser.userId}
               onChange={(e) => setNewUser({ ...newUser, userId: e.target.value.toUpperCase() })}
-              placeholder="e.g. FARM-103 or BUY-203"
+              placeholder="Auto-generated if blank"
               className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs font-mono text-white outline-none"
             />
           </div>
-          <div>
-            <label className="block text-xs font-bold text-slate-300 mb-1">Role</label>
-            <select
-              value={newUser.role}
-              onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-              className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
-            >
-              <option value="farmer">Farmer / Seller</option>
-              <option value="buyer">Buyer</option>
-              <option value="admin">Admin</option>
-            </select>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Role</label>
+              <select
+                value={newUser.role}
+                onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              >
+                <option value="farmer">Farmer / Seller</option>
+                <option value="buyer">Buyer</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Phone (Optional)</label>
+              <input
+                type="text"
+                value={newUser.phone}
+                onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+                placeholder="+91 98..."
+                className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              />
+            </div>
           </div>
+          {newUser.role === 'buyer' && (
+            <div>
+              <label className="block text-xs font-bold text-slate-300 mb-1">Buyer Type</label>
+              <select
+                value={newUser.buyerType}
+                onChange={(e) => setNewUser({ ...newUser, buyerType: e.target.value })}
+                className="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              >
+                <option value="Hotel & Restaurant">Hotel & Restaurant</option>
+                <option value="Supermarket & Mall">Supermarket & Mall</option>
+                <option value="Customer Society">Customer Society</option>
+                <option value="Wholesale Buyer">Wholesale Buyer</option>
+              </select>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-bold text-slate-300 mb-1">City / Area</label>
             <input
@@ -353,7 +453,7 @@ export default function AdminConsole({ t }) {
                   <div>
                     <div className="font-bold text-white">{u.name}</div>
                     <div className="font-mono text-cyan-300 text-[11px]">
-                      {u.userId} • <span className="capitalize">{u.role}</span>
+                      {u.userId} • @{u.username} • <span className="capitalize">{u.role}</span>
                     </div>
                   </div>
                   <span
@@ -409,7 +509,10 @@ export default function AdminConsole({ t }) {
               <tbody className="divide-y divide-white/5">
                 {users.map((u) => (
                   <tr key={u.userId}>
-                    <td className="py-2.5 pr-3 font-mono font-bold text-cyan-300">{u.userId}</td>
+                    <td className="py-2.5 pr-3 font-mono font-bold text-cyan-300">
+                      {u.userId}
+                      <div className="text-[10px] font-sans text-slate-400">@{u.username}</div>
+                    </td>
                     <td className="py-2.5 pr-3 font-semibold text-white">{u.name}</td>
                     <td className="py-2.5 pr-3 capitalize">{u.role}</td>
                     <td className="py-2.5 pr-3 text-slate-300">{u.locationName}</td>

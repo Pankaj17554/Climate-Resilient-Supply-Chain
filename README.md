@@ -34,10 +34,10 @@ Location-agnostic post-harvest spoilage intelligence, mandi vs. direct farm-gate
 └── ml-service/                      # Optional FastAPI service (:8000)
 ```
 
-## Demo Credentials
-- **Farmer / Seller:** `Ramesh Patil` (`FARM-101`) or `Sunita Deshmukh` (`FARM-102`)
-- **Buyer:** `Hotel Mehfil Inn` (`BUY-201`) or `D-Mart Fresh Hub` (`BUY-202`)
-- **Admin:** `Admin Controller` (`ADM-001`)
+## Demo Credentials (Username / Password)
+- **Farmer / Seller:** `ramesh` / `farmer123` (`FARM-101`) or `sunita` / `farmer123` (`FARM-102`)
+- **Buyer:** `mehfil` / `buyer123` (`BUY-201`) or `dmart` / `buyer123` (`BUY-202`)
+- **Admin:** `admin` / `admin123` (`ADM-001`)
 
 ## Local Development
 

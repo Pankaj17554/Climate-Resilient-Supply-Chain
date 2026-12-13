@@ -7,6 +7,7 @@ import DemandAlert from '../models/DemandAlert.js';
 import Quote from '../models/Quote.js';
 import PosOrder from '../models/PosOrder.js';
 import Transaction from '../models/Transaction.js';
+import { hashPassword } from './passwordUtils.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FALLBACK_FILE = path.join(__dirname, '../../data/fallback-store.json');
@@ -22,6 +23,8 @@ export const isMongoReady = () => useMongo;
 export const SEED_USERS = [
   {
     userId: 'FARM-101',
+    username: 'ramesh',
+    passwordHash: hashPassword('farmer123'),
     name: 'Ramesh Patil',
     role: 'farmer',
     status: 'verified',
@@ -31,6 +34,8 @@ export const SEED_USERS = [
   },
   {
     userId: 'FARM-102',
+    username: 'sunita',
+    passwordHash: hashPassword('farmer123'),
     name: 'Sunita Deshmukh',
     role: 'farmer',
     status: 'verified',
@@ -40,6 +45,8 @@ export const SEED_USERS = [
   },
   {
     userId: 'BUY-201',
+    username: 'mehfil',
+    passwordHash: hashPassword('buyer123'),
     name: 'Hotel Mehfil Inn',
     role: 'buyer',
     buyerType: 'Hotel & Restaurant',
@@ -50,6 +57,8 @@ export const SEED_USERS = [
   },
   {
     userId: 'BUY-202',
+    username: 'dmart',
+    passwordHash: hashPassword('buyer123'),
     name: 'D-Mart Fresh Hub',
     role: 'buyer',
     buyerType: 'Supermarket & Mall',
@@ -60,6 +69,8 @@ export const SEED_USERS = [
   },
   {
     userId: 'ADM-001',
+    username: 'admin',
+    passwordHash: hashPassword('admin123'),
     name: 'Admin Controller',
     role: 'admin',
     status: 'verified',
@@ -375,8 +386,16 @@ function loadFallbackStore() {
       const raw = fs.readFileSync(FALLBACK_FILE, 'utf8');
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
+        const hydratedUsers = parsed.users.map((u) => {
+          const seed = SEED_USERS.find((s) => s.userId === u.userId);
+          return {
+            ...u,
+            username: u.username || seed?.username || u.userId.toLowerCase(),
+            passwordHash: u.passwordHash || seed?.passwordHash || hashPassword('cropwise123'),
+          };
+        });
         memStore = {
-          users: parsed.users || [...SEED_USERS],
+          users: hydratedUsers,
           batches: parsed.batches || [...SEED_BATCHES],
           alerts: parsed.alerts || [...SEED_ALERTS],
           quotes: parsed.quotes || [...SEED_QUOTES],
@@ -406,7 +425,35 @@ loadFallbackStore();
 export async function seedMongoIfEmpty() {
   if (!useMongo) return;
   const userCount = await User.countDocuments();
-  if (userCount === 0) await User.insertMany(SEED_USERS);
+  if (userCount === 0) {
+    await User.insertMany(SEED_USERS);
+  } else {
+    // Backfill username and passwordHash for any existing seeded or legacy accounts
+    for (const seed of SEED_USERS) {
+      await User.updateOne(
+        {
+          userId: seed.userId,
+          $or: [{ username: { $exists: false } }, { username: null }, { passwordHash: { $exists: false } }],
+        },
+        { $set: { username: seed.username, passwordHash: seed.passwordHash } }
+      );
+    }
+    const legacyUsers = await User.find({
+      $or: [{ username: { $exists: false } }, { username: null }, { passwordHash: { $exists: false } }],
+    }).lean();
+    for (const u of legacyUsers) {
+      const baseUsername = (u.name || u.userId).toLowerCase().replace(/[^a-z0-9]/g, '') || u.userId.toLowerCase();
+      await User.updateOne(
+        { _id: u._id },
+        {
+          $set: {
+            username: u.username || baseUsername,
+            passwordHash: u.passwordHash || hashPassword('cropwise123'),
+          },
+        }
+      );
+    }
+  }
   const batchCount = await Batch.countDocuments();
   if (batchCount === 0) await Batch.insertMany(SEED_BATCHES);
   const alertCount = await DemandAlert.countDocuments();
@@ -447,6 +494,20 @@ export const store = {
     return memStore.users.find((u) => u.userId.toUpperCase() === uid) || null;
   },
 
+  async findUserByLogin(identifier) {
+    const raw = String(identifier || '').trim();
+    const lower = raw.toLowerCase();
+    const upper = raw.toUpperCase();
+    if (useMongo) {
+      return User.findOne({ $or: [{ username: lower }, { userId: upper }] }).lean();
+    }
+    return (
+      memStore.users.find(
+        (u) => (u.username && u.username.toLowerCase() === lower) || u.userId.toUpperCase() === upper
+      ) || null
+    );
+  },
+
   async listUsers() {
     if (useMongo) {
       return User.find().sort({ createdAt: -1 }).lean();
@@ -455,9 +516,22 @@ export const store = {
   },
 
   async createUser(payload) {
-    const uid = String(payload.userId).trim().toUpperCase();
+    const rolePrefix = payload.role === 'admin' ? 'ADM' : payload.role === 'buyer' ? 'BUY' : 'FARM';
+    const existingUsers = await this.listUsers();
+    const existingIds = new Set(existingUsers.map((u) => String(u.userId || '').toUpperCase()));
+    let autoNum = payload.role === 'admin' ? 2 : payload.role === 'buyer' ? 201 : 101;
+    while (existingIds.has(`${rolePrefix}-${String(autoNum).padStart(3, '0')}`) || existingIds.has(`${rolePrefix}-${autoNum}`)) {
+      autoNum += 1;
+    }
+    const defaultId = payload.role === 'admin' ? `${rolePrefix}-${String(autoNum).padStart(3, '0')}` : `${rolePrefix}-${autoNum}`;
+    const uid = String(payload.userId || defaultId).trim().toUpperCase();
+    const uname = String(payload.username || uid).trim().toLowerCase();
+    const pwdHash = payload.passwordHash || hashPassword(payload.password || 'cropwise123');
+
     const doc = {
       userId: uid,
+      username: uname,
+      passwordHash: pwdHash,
       name: payload.name.trim(),
       role: payload.role,
       status: payload.status || 'verified',
@@ -471,8 +545,12 @@ export const store = {
       const created = await User.create(doc);
       return created.toObject();
     }
-    const existing = memStore.users.find((u) => u.userId.toUpperCase() === uid);
-    if (existing) throw new Error('User ID already exists');
+    if (memStore.users.find((u) => u.userId.toUpperCase() === uid)) {
+      throw new Error(`User ID "${uid}" already exists`);
+    }
+    if (memStore.users.find((u) => u.username?.toLowerCase() === uname)) {
+      throw new Error(`Username "${uname}" is already taken`);
+    }
     memStore.users.unshift(doc);
     persistFallbackStore();
     return doc;

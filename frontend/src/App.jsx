@@ -127,16 +127,40 @@ export default function App() {
     }
   };
 
-  const handleLogin = async ({ name, userId }) => {
+  const handleLogin = async ({ username, password, role }) => {
     setLoginLoading(true);
     setLoginError('');
     try {
-      const res = await api.post('/auth/login', { name, userId });
+      const res = await api.post('/auth/login', { username, password, role });
       localStorage.setItem('cropwise_token', res.data.token);
       setUser(res.data.user);
       setAdminView(res.data.user.role);
     } catch (err) {
-      setLoginError(err.response?.data?.error || 'Sign in failed. Please check Name and User ID.');
+      setLoginError(err.response?.data?.error || 'Sign in failed. Please check username and password.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleRegister = async ({ name, username, password, phone, buyerType, role }) => {
+    setLoginLoading(true);
+    setLoginError('');
+    try {
+      const res = await api.post('/auth/register', {
+        name,
+        username,
+        password,
+        phone,
+        buyerType,
+        role,
+        locationName: locationState.locationName,
+        coordinates: { lat: locationState.lat, lon: locationState.lon },
+      });
+      localStorage.setItem('cropwise_token', res.data.token);
+      setUser(res.data.user);
+      setAdminView(res.data.user.role);
+    } catch (err) {
+      setLoginError(err.response?.data?.error || 'Registration failed. Please check your details.');
     } finally {
       setLoginLoading(false);
     }
@@ -169,6 +193,7 @@ export default function App() {
           onSelectLocation={(loc) => setLocationState(loc)}
           onUseGps={handleUseGps}
           onLogin={handleLogin}
+          onRegister={handleRegister}
           loading={loginLoading}
           error={loginError}
         />
@@ -198,7 +223,9 @@ export default function App() {
                     {user.userId} • {user.role.toUpperCase()}
                   </span>
                 </div>
-                <div className="text-xs text-slate-300 truncate">{user.name}</div>
+                <div className="text-xs text-slate-300 truncate">
+                  {user.name} <span className="text-slate-400">(@{user.username || user.userId.toLowerCase()})</span>
+                </div>
               </div>
             </div>
 
