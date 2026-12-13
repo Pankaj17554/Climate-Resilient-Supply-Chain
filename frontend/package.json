@@ -1,5 +1,5 @@
 {
-  "name": "climate-supply-chain-frontend",
+  "name": "cropwise-frontend",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -9,12 +9,15 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
+    "axios": "latest",
+    "lucide-react": "^1.91.0",
     "react": "latest",
     "react-dom": "latest",
-    "axios": "latest",
-    "react-router-dom": "latest"
-  },
-  "devDependencies": {}
+    "react-router-dom": "latest",
+    "recharts": "^3.11.3",
+    "tailwindcss": "^4.3.5",
+    "vite": "latest"
+  }
 }

@@ -1,5 +1,0 @@
-* { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, sans-serif; background: #f4f7f4; color: #183126; }
-.app { padding: 40px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-top: 28px; }
-.cards article { background: white; border: 1px solid #e0e9e1; border-radius: 12px; padding: 20px; }

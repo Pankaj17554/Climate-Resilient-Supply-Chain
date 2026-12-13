@@ -1,7 +1,22 @@
+# Dependencies
 node_modules/
-dist/
-.env
 .venv/
+
+# Build outputs
+dist/
+build/
+.vercel/
+
+# Environment variables (keep secrets out of Git)
+.env
+.env.local
+.env.*.local
+
+# Runtime / local fallback data & logs
+backend/data/fallback-store.json
+*.log
+
+# Python / OS artifacts
 __pycache__/
 *.py[cod]
 .pytest_cache/

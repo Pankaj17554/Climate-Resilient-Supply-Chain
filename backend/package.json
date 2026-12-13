@@ -1,7 +1,10 @@
 {
-  "name": "climate-supply-chain-backend",
+  "name": "cropwise-backend",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js"
@@ -10,6 +13,7 @@
     "cors": "latest",
     "dotenv": "latest",
     "express": "latest",
+    "jsonwebtoken": "^9.0.3",
     "mongoose": "latest"
   },
   "devDependencies": {
