@@ -211,7 +211,7 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
             <div className="flex items-center gap-2 text-white">
               <Sparkles className="w-4 h-4 text-amber-300" />
               <div>
-                <div className="font-black text-sm leading-none">{t.nav.voiceAssistant}</div>
+                <div className="font-display font-bold text-base leading-none">{t.nav.voiceAssistant}</div>
                 <div className="text-[10px] text-emerald-100">Multilingual Voice & Crop Advisor</div>
               </div>
             </div>

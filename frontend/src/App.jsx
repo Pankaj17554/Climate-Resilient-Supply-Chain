@@ -183,21 +183,18 @@ export default function App() {
 
   if (!user) {
     return (
-      <>
-        <FieldBackdrop authenticated={false} />
-        <LoginPage
-          t={t}
-          lang={lang}
-          onChangeLang={handleChangeLang}
-          locationState={locationState}
-          onSelectLocation={(loc) => setLocationState(loc)}
-          onUseGps={handleUseGps}
-          onLogin={handleLogin}
-          onRegister={handleRegister}
-          loading={loginLoading}
-          error={loginError}
-        />
-      </>
+      <LoginPage
+        t={t}
+        lang={lang}
+        onChangeLang={handleChangeLang}
+        locationState={locationState}
+        onSelectLocation={(loc) => setLocationState(loc)}
+        onUseGps={handleUseGps}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+        loading={loginLoading}
+        error={loginError}
+      />
     );
   }
 
@@ -218,7 +215,7 @@ export default function App() {
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-black text-base sm:text-lg text-white tracking-tight">{t.brand}</span>
+                  <span className="font-display font-bold text-lg sm:text-xl text-white">{t.brand}</span>
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 truncate">
                     {user.userId} • {user.role.toUpperCase()}
                   </span>
@@ -301,7 +298,7 @@ export default function App() {
             </div>
 
             {/* Live Weather Pill (compact on mobile, inline on desktop) */}
-            <div className="flex items-center justify-between sm:justify-start gap-2.5 bg-white/10 border border-white/15 rounded-xl px-2.5 py-1.5 text-[11px] sm:text-xs w-full sm:w-auto">
+            <div className="font-numeric flex items-center justify-between sm:justify-start gap-2.5 bg-white/10 border border-white/15 rounded-xl px-2.5 py-1.5 text-[11px] sm:text-xs w-full sm:w-auto">
               <span className="flex items-center gap-1 text-amber-300 font-bold">
                 <Thermometer className="w-3.5 h-3.5" /> {weather.temperature_c}°C
               </span>

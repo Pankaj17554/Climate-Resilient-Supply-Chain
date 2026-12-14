@@ -60,7 +60,7 @@ function SpoilageGauge({ pct = 0, label }) {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-2xl font-black text-white">{clamped.toFixed(1)}%</span>
+          <span className="font-numeric text-2xl font-extrabold text-white">{clamped.toFixed(1)}%</span>
           <span className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">{label}</span>
         </div>
       </div>
@@ -356,7 +356,7 @@ export default function FarmerPortal({ user, t, lang, locationState, weather }) 
       {/* Header + Add Batch CTA */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">{t.farmer.portalTitle}</h2>
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-white">{t.farmer.portalTitle}</h2>
           <p className="text-sm text-slate-200/85 mt-0.5">{t.farmer.portalSub}</p>
         </div>
         <button
@@ -482,7 +482,7 @@ export default function FarmerPortal({ user, t, lang, locationState, weather }) 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="glass-dark hover-lift rounded-2xl p-4">
           <div className="text-xs font-semibold text-slate-300">{t.farmer.totalValue}</div>
-          <div className="text-2xl font-black text-emerald-300 mt-1 flex items-center gap-1">
+          <div className="font-numeric text-2xl font-extrabold text-emerald-300 mt-1 flex items-center gap-1">
             <IndianRupee className="w-5 h-5" />
             {totalValueToday.toLocaleString('en-IN')}
           </div>
@@ -501,7 +501,7 @@ export default function FarmerPortal({ user, t, lang, locationState, weather }) 
 
         <div className="glass-dark hover-lift rounded-2xl p-4">
           <div className="text-xs font-semibold text-slate-300">{t.farmer.avgSpoilage}</div>
-          <div className={`text-2xl font-black mt-1 ${avgSpoilage >= 20 ? 'text-rose-300' : 'text-amber-300'}`}>
+          <div className={`font-numeric text-2xl font-extrabold mt-1 ${avgSpoilage >= 20 ? 'text-rose-300' : 'text-amber-300'}`}>
             {avgSpoilage.toFixed(1)}%
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
@@ -511,7 +511,7 @@ export default function FarmerPortal({ user, t, lang, locationState, weather }) 
 
         <div className="glass-dark hover-lift rounded-2xl p-4">
           <div className="text-xs font-semibold text-slate-300">{t.farmer.activeBatches}</div>
-          <div className="text-2xl font-black text-cyan-300 mt-1">{batches.length}</div>
+          <div className="font-numeric text-2xl font-extrabold text-cyan-300 mt-1">{batches.length}</div>
           <div className="text-[11px] text-slate-400 mt-1">
             {myTransactions.length} completed direct settlements
           </div>
@@ -598,9 +598,9 @@ export default function FarmerPortal({ user, t, lang, locationState, weather }) 
                       <Sparkles className="w-3.5 h-3.5" />
                       {decisionText(evalResult.recommendation)}
                     </span>
-                    <h3 className="text-xl font-black text-white mt-2">
+                    <h3 className="font-display text-xl font-bold text-white mt-2">
                       {getCatalogItem(selectedBatch.itemId).emoji} {getItemLabel(selectedBatch.itemId, lang)} —{' '}
-                      {selectedBatch.quantityKg} kg
+                      <span className="font-numeric">{selectedBatch.quantityKg} kg</span>
                     </h3>
                     <p className="text-xs text-slate-300 mt-0.5">
                       Sell Today: <strong className="text-emerald-300">₹{evalResult.sell_now_revenue.toLocaleString('en-IN')}</strong> vs. Store {storageDays}d Net:{' '}

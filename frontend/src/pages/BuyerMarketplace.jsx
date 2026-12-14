@@ -184,7 +184,7 @@ export default function BuyerPOS({ user, t, lang, locationState }) {
       )}
 
       <div>
-        <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">{t.buyer.portalTitle}</h2>
+        <h2 className="font-display text-2xl md:text-3xl font-bold text-white">{t.buyer.portalTitle}</h2>
         <p className="text-sm text-slate-200/85 mt-0.5">{t.buyer.portalSub}</p>
       </div>
 
@@ -245,7 +245,7 @@ export default function BuyerPOS({ user, t, lang, locationState }) {
                         </div>
                       </div>
                     </div>
-                    <span className="text-sm font-black text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-xl">
+                    <span className="font-numeric text-sm font-extrabold text-emerald-300 bg-emerald-500/15 px-2.5 py-1 rounded-xl">
                       ₹{b.pricePerKg}/kg
                     </span>
                   </div>
@@ -304,7 +304,7 @@ export default function BuyerPOS({ user, t, lang, locationState }) {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-cyan-300" />
-                <h3 className="text-base font-black text-white">{t.buyer.posTitle}</h3>
+                <h3 className="font-display text-lg font-bold text-white">{t.buyer.posTitle}</h3>
               </div>
               <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-200">
                 {cart.length} items
@@ -378,7 +378,7 @@ export default function BuyerPOS({ user, t, lang, locationState }) {
                 </div>
 
                 {/* POS Breakdown */}
-                <div className="border-t border-white/10 pt-3 space-y-1.5 text-xs">
+                <div className="font-numeric border-t border-white/10 pt-3 space-y-1.5 text-xs">
                   <div className="flex justify-between text-slate-300">
                     <span>{t.buyer.produceSubtotal}</span>
                     <span>₹{billing.produceSubtotal.toLocaleString('en-IN')}</span>

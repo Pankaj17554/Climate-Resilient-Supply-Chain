@@ -130,7 +130,7 @@ export default function AdminConsole({ t }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">{t.admin.portalTitle}</h2>
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-white">{t.admin.portalTitle}</h2>
           <p className="text-sm text-slate-200/85 mt-0.5">{t.admin.portalSub}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +157,7 @@ export default function AdminConsole({ t }) {
             <span>{t.admin.usersCount}</span>
             <Users className="w-4 h-4 text-cyan-300" />
           </div>
-          <div className="text-2xl font-black text-white mt-1">{counts.users ?? 0}</div>
+          <div className="font-numeric text-2xl font-extrabold text-white mt-1">{counts.users ?? 0}</div>
           <div className="text-[11px] text-emerald-300 mt-0.5">{counts.verifiedUsers ?? 0} verified</div>
         </div>
 
@@ -166,7 +166,7 @@ export default function AdminConsole({ t }) {
             <span>{t.admin.batchesCount}</span>
             <Package className="w-4 h-4 text-emerald-300" />
           </div>
-          <div className="text-2xl font-black text-white mt-1">{counts.activeBatches ?? 0}</div>
+          <div className="font-numeric text-2xl font-extrabold text-white mt-1">{counts.activeBatches ?? 0}</div>
           <div className="text-[11px] text-slate-400 mt-0.5">{counts.openAlerts ?? 0} open demand alerts</div>
         </div>
 
@@ -175,7 +175,7 @@ export default function AdminConsole({ t }) {
             <span>{t.admin.quotesCount}</span>
             <FileText className="w-4 h-4 text-amber-300" />
           </div>
-          <div className="text-2xl font-black text-white mt-1">{counts.quotes ?? 0}</div>
+          <div className="font-numeric text-2xl font-extrabold text-white mt-1">{counts.quotes ?? 0}</div>
           <div className="text-[11px] text-slate-400 mt-0.5">{counts.posOrders ?? 0} POS orders</div>
         </div>
 
@@ -184,7 +184,7 @@ export default function AdminConsole({ t }) {
             <span>{t.admin.txCount}</span>
             <Activity className="w-4 h-4 text-indigo-300" />
           </div>
-          <div className="text-2xl font-black text-white mt-1">{counts.transactions ?? 0}</div>
+          <div className="font-numeric text-2xl font-extrabold text-white mt-1">{counts.transactions ?? 0}</div>
           <div className="text-[11px] text-slate-400 mt-0.5">Live buyer & seller audit</div>
         </div>
 
@@ -193,7 +193,7 @@ export default function AdminConsole({ t }) {
             <span>{t.admin.volumeInr}</span>
             <IndianRupee className="w-4 h-4 text-emerald-300" />
           </div>
-          <div className="text-2xl font-black text-emerald-300 mt-1">
+          <div className="font-numeric text-2xl font-extrabold text-emerald-300 mt-1">
             ₹{Number(counts.totalVolumeInr ?? 0).toLocaleString('en-IN')}
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">Gross settled value</div>
@@ -205,7 +205,7 @@ export default function AdminConsole({ t }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Activity className="w-5 h-5 text-indigo-300" />
-            <h3 className="text-lg font-black text-white">{t.admin.txMonitor}</h3>
+            <h3 className="font-display text-lg font-bold text-white">{t.admin.txMonitor}</h3>
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
