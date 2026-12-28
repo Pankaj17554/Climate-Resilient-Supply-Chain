@@ -7,6 +7,10 @@ import authRoutes from './routes/authRoutes.js';
 import batchRoutes from './routes/batchRoutes.js';
 import marketplaceRoutes from './routes/marketplaceRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import { listAdvisories } from './controllers/adminController.js';
+import { queryAssistant } from './controllers/assistantController.js';
+import { registerSseClient } from './services/eventBus.js';
+import { requireAuth, requireSseAuth } from './middleware/authMiddleware.js';
 
 dotenv.config();
 const app = express();
@@ -27,9 +31,17 @@ app.use(
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    exposedHeaders: ['X-Ledger-SHA256'],
   })
 );
 app.use(express.json());
+
+// Real-time Server-Sent Events stream
+app.get('/api/events', requireSseAuth, (req, res) => registerSseClient(req, res, req.user));
+
+// Public/auth advisory feed & grounded Voice Assistant
+app.get('/api/advisories', requireAuth, listAdvisories);
+app.post('/api/assistant/query', requireAuth, queryAssistant);
 
 app.use('/api/health', healthRoutes);
 app.use('/api/auth', authRoutes);

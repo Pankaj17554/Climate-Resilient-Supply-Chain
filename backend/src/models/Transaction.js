@@ -15,7 +15,12 @@ const transactionSchema = new mongoose.Schema(
     itemName: { type: String, required: true },
     quantityKg: { type: Number, required: true },
     amountInr: { type: Number, required: true },
-    status: { type: String, enum: ['completed', 'settled', 'flagged'], default: 'completed' },
+    status: {
+      type: String,
+      enum: ['completed', 'settled', 'flagged', 'escrow_held', 'disputed', 'refunded'],
+      default: 'completed',
+    },
+    dispute: { type: mongoose.Schema.Types.Mixed, default: null },
     locationName: { type: String, default: '' },
     summary: { type: String, default: '' },
   },

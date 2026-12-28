@@ -39,6 +39,25 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+export async function requireSseAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : String(req.query.token || '').trim();
+    if (!token) return res.status(401).json({ error: 'SSE auth token required.' });
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const user = await store.findUserByUserId(decoded.userId);
+    if (!user || user.status === 'suspended') {
+      return res.status(401).json({ error: 'Invalid SSE user session.' });
+    }
+    req.user = sanitizeUser(user);
+    next();
+  } catch {
+    return res.status(401).json({ error: 'Invalid or expired SSE token.' });
+  }
+}
+
 export function requireRole(...allowedRoles) {
   return (req, res, next) => {
     if (!req.user) {

@@ -378,6 +378,8 @@ let memStore = {
   quotes: [...SEED_QUOTES],
   orders: [...SEED_ORDERS],
   transactions: [...SEED_TRANSACTIONS],
+  recurringOrders: [],
+  advisories: [],
 };
 
 function loadFallbackStore() {
@@ -401,6 +403,8 @@ function loadFallbackStore() {
           quotes: parsed.quotes || [...SEED_QUOTES],
           orders: parsed.orders || [...SEED_ORDERS],
           transactions: parsed.transactions || [...SEED_TRANSACTIONS],
+          recurringOrders: parsed.recurringOrders || [],
+          advisories: parsed.advisories || [],
         };
       }
     } else {
@@ -745,15 +749,150 @@ export const store = {
     return doc;
   },
 
-  async updateQuoteStatus(quoteId, status) {
+  async updateQuoteStatus(quoteId, status, extraPatch = {}) {
     if (useMongo) {
-      return Quote.findOneAndUpdate({ quoteId }, { status }, { new: true }).lean();
+      return Quote.findOneAndUpdate({ quoteId }, { status, ...extraPatch }, { new: true }).lean();
     }
     const idx = memStore.quotes.findIndex((q) => q.quoteId === quoteId);
     if (idx === -1) return null;
-    memStore.quotes[idx] = { ...memStore.quotes[idx], status };
+    memStore.quotes[idx] = { ...memStore.quotes[idx], status, ...extraPatch };
     persistFallbackStore();
     return memStore.quotes[idx];
+  },
+
+  async getQuoteById(quoteId) {
+    if (useMongo) return Quote.findOne({ quoteId }).lean();
+    return memStore.quotes.find((q) => q.quoteId === quoteId) || null;
+  },
+
+  async supplyAlertPartial(alertId, farmerUser, contributedKg) {
+    const idx = memStore.alerts.findIndex((a) => a.alertId === alertId);
+    const list = useMongo ? await DemandAlert.find({ alertId }).lean() : idx >= 0 ? [memStore.alerts[idx]] : [];
+    const target = list[0];
+    if (!target) return null;
+
+    const prevContributions = Array.isArray(target.contributions) ? target.contributions : [];
+    const prevFulfilled = Number(target.fulfilledKg || (target.status === 'supplied' ? target.quantityKg : 0));
+    const remaining = Math.max(0, Number(target.quantityKg) - prevFulfilled);
+    const addKg = Math.min(remaining, Math.max(1, Number(contributedKg || remaining)));
+    const newFulfilled = prevFulfilled + addKg;
+    const isComplete = newFulfilled >= Number(target.quantityKg);
+
+    const contribution = {
+      farmerUserId: farmerUser.userId,
+      farmerName: farmerUser.name,
+      quantityKg: addKg,
+      suppliedAt: new Date().toISOString(),
+    };
+    const patch = {
+      fulfilledKg: newFulfilled,
+      contributions: [...prevContributions, contribution],
+      status: isComplete ? 'supplied' : 'partial',
+      suppliedByUserId: isComplete ? farmerUser.userId : target.suppliedByUserId || farmerUser.userId,
+      suppliedByName: isComplete
+        ? prevContributions.length > 0
+          ? `${prevContributions.length + 1} Farmers (Pooled)`
+          : farmerUser.name
+        : `${prevContributions.length + 1} Farmer(s) (${newFulfilled}/${target.quantityKg} kg)`,
+    };
+
+    if (useMongo) {
+      const updated = await DemandAlert.findOneAndUpdate({ alertId }, patch, { new: true }).lean();
+      return { alert: updated, addedKg: addKg, isComplete };
+    }
+    memStore.alerts[idx] = { ...memStore.alerts[idx], ...patch };
+    persistFallbackStore();
+    return { alert: memStore.alerts[idx], addedKg: addKg, isComplete };
+  },
+
+  async updateOrder(orderId, patch) {
+    if (useMongo) {
+      return PosOrder.findOneAndUpdate({ orderId }, patch, { new: true }).lean();
+    }
+    const idx = memStore.orders.findIndex((o) => o.orderId === orderId);
+    if (idx === -1) return null;
+    memStore.orders[idx] = { ...memStore.orders[idx], ...patch };
+    persistFallbackStore();
+    return memStore.orders[idx];
+  },
+
+  async getOrderById(orderId) {
+    if (useMongo) return PosOrder.findOne({ orderId }).lean();
+    return memStore.orders.find((o) => o.orderId === orderId) || null;
+  },
+
+  async updateTransaction(txId, patch) {
+    if (useMongo) {
+      return Transaction.findOneAndUpdate({ txId }, patch, { new: true }).lean();
+    }
+    const idx = memStore.transactions.findIndex((t) => t.txId === txId);
+    if (idx === -1) return null;
+    memStore.transactions[idx] = { ...memStore.transactions[idx], ...patch };
+    persistFallbackStore();
+    return memStore.transactions[idx];
+  },
+
+  async getTransactionById(txId) {
+    if (useMongo) return Transaction.findOne({ txId }).lean();
+    return memStore.transactions.find((t) => t.txId === txId) || null;
+  },
+
+  // RECURRING ORDERS
+  async listRecurringOrders() {
+    if (!Array.isArray(memStore.recurringOrders)) memStore.recurringOrders = [];
+    return [...memStore.recurringOrders];
+  },
+
+  async createRecurringOrder(payload) {
+    if (!Array.isArray(memStore.recurringOrders)) memStore.recurringOrders = [];
+    const doc = {
+      subId: genId('REC'),
+      buyerUserId: payload.buyerUserId,
+      buyerName: payload.buyerName,
+      itemId: payload.itemId,
+      itemName: payload.itemName,
+      quantityKg: Number(payload.quantityKg),
+      maxPricePerKg: Number(payload.maxPricePerKg),
+      cadence: payload.cadence || 'weekly',
+      nextRunDate: payload.nextRunDate || new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+      status: 'active',
+      createdAt: new Date().toISOString(),
+    };
+    memStore.recurringOrders.unshift(doc);
+    persistFallbackStore();
+    return doc;
+  },
+
+  async updateRecurringOrder(subId, patch) {
+    if (!Array.isArray(memStore.recurringOrders)) memStore.recurringOrders = [];
+    const idx = memStore.recurringOrders.findIndex((r) => r.subId === subId);
+    if (idx === -1) return null;
+    memStore.recurringOrders[idx] = { ...memStore.recurringOrders[idx], ...patch };
+    persistFallbackStore();
+    return memStore.recurringOrders[idx];
+  },
+
+  // CLIMATE RISK ADVISORIES
+  async listAdvisories() {
+    if (!Array.isArray(memStore.advisories)) memStore.advisories = [];
+    return [...memStore.advisories];
+  },
+
+  async createAdvisory(payload) {
+    if (!Array.isArray(memStore.advisories)) memStore.advisories = [];
+    const doc = {
+      advisoryId: genId('ADV'),
+      title: payload.title,
+      message: payload.message,
+      severity: payload.severity || 'warning',
+      region: payload.region || 'All Regions',
+      createdBy: payload.createdBy || 'ADM-001',
+      createdAt: new Date().toISOString(),
+    };
+    memStore.advisories.unshift(doc);
+    if (memStore.advisories.length > 20) memStore.advisories = memStore.advisories.slice(0, 20);
+    persistFallbackStore();
+    return doc;
   },
 
   // POS ORDERS

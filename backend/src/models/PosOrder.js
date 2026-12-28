@@ -25,6 +25,9 @@ const posOrderSchema = new mongoose.Schema(
     handlingFee: { type: Number, default: 0 },
     grandTotal: { type: Number, required: true },
     locationName: { type: String, default: '' },
+    escrowStatus: { type: String, enum: ['held', 'released'], default: 'released' },
+    deliveryOtp: { type: String, default: null },
+    deliveredAt: { type: String, default: null },
     status: { type: String, enum: ['completed', 'settled'], default: 'completed' },
   },
   { timestamps: true }

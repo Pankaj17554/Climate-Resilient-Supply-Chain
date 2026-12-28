@@ -1,5 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { Mic, MicOff, Volume2, Send, X, Bot, Sparkles } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Mic, MicOff, Volume2, VolumeX, Send, X, Bot, Sparkles } from 'lucide-react';
+import api from '../api/client';
 import { CATALOG_ITEMS, getItemLabel } from '../data/cropCatalog';
 import { generateLocalBuyers } from '../data/locationService';
 import { LOCALES } from '../locales';
@@ -18,7 +19,6 @@ function detectQueryLanguage(text, fallbackLang) {
   if (/[\u0C00-\u0C7F]/.test(text)) return 'te';
   if (/[\u0A80-\u0AFF]/.test(text)) return 'gu';
   if (/[\u0900-\u097F]/.test(text)) {
-    // Distinguish Marathi vs Hindi by common Marathi markers
     if (/(आहे|कसे|टोमॅटो|कांदा|नासाडी|विक्री|जवळचे|भाव|मंडी|खरेदीदार|विभागणी)/.test(text)) {
       return 'mr';
     }
@@ -36,6 +36,7 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
   const [input, setInput] = useState('');
   const [speed, setSpeed] = useState(1.05);
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [messages, setMessages] = useState([
     {
       role: 'bot',
@@ -44,6 +45,27 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
   ]);
 
   const recognitionRef = useRef(null);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
+  const stopSpeaking = () => {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeaking(false);
+  };
 
   const speakText = (text, targetLang) => {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
@@ -51,6 +73,9 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = LOCALES[targetLang]?.speechLocale || 'en-IN';
     utter.rate = speed;
+    utter.onstart = () => setSpeaking(true);
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
     window.speechSynthesis.speak(utter);
   };
 
@@ -59,7 +84,6 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
     const lower = query.toLowerCase();
     const buyers = generateLocalBuyers(locationState.locationName, locationState.lat, locationState.lon);
 
-    // Match any of the 47 catalog items
     const matchedCrops = CATALOG_ITEMS.filter((item) => {
       const allNames = Object.values(item.names).map((n) => n.toLowerCase());
       return allNames.some((n) => lower.includes(n)) || lower.includes(item.id.replace('_', ' '));
@@ -129,7 +153,10 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
     }
 
     if (/(buyer|hotel|mall|society|खरेदीदार|जवळचे|नज़दीकी|வாங்குபவர்கள்|కొనుగోలుదారులు)/.test(lower)) {
-      const top = buyers.slice(0, 3).map((b) => `${b.name} (${b.distanceKm} km)`).join(', ');
+      const top = buyers
+        .slice(0, 3)
+        .map((b) => `${b.name} (${b.distanceKm} km)`)
+        .join(', ');
       return {
         qLang,
         reply: `Active local buyers near ${locationState.shortName || locationState.locationName}: ${top}. You can send direct quotes from the Farmer Portal!`,
@@ -151,12 +178,30 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
     };
   };
 
-  const handleSend = (textOverride) => {
+  const handleSend = async (textOverride) => {
     const query = (textOverride ?? input).trim();
     if (!query) return;
-    const { qLang, reply } = buildAnswer(query);
-    setMessages((prev) => [...prev, { role: 'user', text: query }, { role: 'bot', text: reply }]);
     if (!textOverride) setInput('');
+    setMessages((prev) => [...prev, { role: 'user', text: query }]);
+
+    // Try server-side account-grounded assistant first
+    try {
+      const token = localStorage.getItem('cropwise_token');
+      if (token) {
+        const res = await api.post('/assistant/query', { query, lang, weather });
+        if (res.data?.grounded && res.data?.reply) {
+          const cleanText = String(res.data.reply).replace(/\*\*/g, '');
+          setMessages((prev) => [...prev, { role: 'bot', text: cleanText }]);
+          speakText(cleanText, lang);
+          return;
+        }
+      }
+    } catch {
+      // Fallback smoothly to local advisor below
+    }
+
+    const { qLang, reply } = buildAnswer(query);
+    setMessages((prev) => [...prev, { role: 'bot', text: reply }]);
     speakText(reply, qLang);
   };
 
@@ -194,70 +239,100 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
   const prompts = QUICK_PROMPTS[lang] || QUICK_PROMPTS.en;
 
   return (
-    <div className={`fixed z-50 ${open ? 'bottom-3 left-3 right-3 sm:left-auto sm:bottom-5 sm:right-5' : 'bottom-4 right-4 sm:bottom-5 sm:right-5'}`}>
+    <div
+      className={`fixed z-40 ${
+        open ? 'bottom-3 left-3 right-3 sm:left-auto sm:bottom-5 sm:right-5' : 'bottom-5 right-5'
+      }`}
+    >
       {!open ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs sm:text-sm shadow-2xl flex items-center gap-2 hover:scale-105 transition cursor-pointer"
+          aria-expanded={open}
+          aria-label={`Open ${t.nav.voiceAssistant}`}
+          className="focus-ring px-4 py-2.5 rounded-full bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-semibold shadow-md flex items-center gap-2 transition"
         >
-          <Bot className="w-4 h-4 sm:w-5 sm:h-5" />
+          <Bot className="w-4 h-4" aria-hidden="true" />
           <span>{t.nav.voiceAssistant}</span>
         </button>
       ) : (
-        <div className="w-full sm:w-[390px] glass-dark rounded-3xl shadow-2xl border border-emerald-400/30 overflow-hidden flex flex-col max-h-[78vh] sm:max-h-[540px]">
+        <div
+          role="dialog"
+          aria-label={t.nav.voiceAssistant}
+          className="w-full sm:w-[390px] bg-white rounded-2xl shadow-xl border border-[#E2E8E2] overflow-hidden flex flex-col max-h-[78vh] sm:max-h-[540px]"
+        >
           {/* Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-emerald-600/80 to-teal-700/80 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-white">
-              <Sparkles className="w-4 h-4 text-amber-300" />
+          <div className="px-4 py-3 bg-[#15803D] text-white flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+              </span>
               <div>
-                <div className="font-display font-bold text-base leading-none">{t.nav.voiceAssistant}</div>
-                <div className="text-[10px] text-emerald-100">Multilingual Voice & Crop Advisor</div>
+                <div className="font-bold text-sm leading-none">{t.nav.voiceAssistant}</div>
+                <div className="text-[11px] text-white/80 mt-0.5">Multilingual Crop Advisor</div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Volume2 className="w-3.5 h-3.5 text-white" />
+            <div className="flex items-center gap-1.5">
+              {speaking ? (
+                <button
+                  type="button"
+                  onClick={stopSpeaking}
+                  aria-label="Stop speaking"
+                  className="focus-ring p-1.5 rounded-lg bg-[#DC2626] text-white hover:bg-[#B91C1C]"
+                  title="Stop voice playback"
+                >
+                  <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              ) : (
+                <Volume2 className="w-3.5 h-3.5 text-white/90" aria-hidden="true" />
+              )}
               <select
                 value={speed}
                 onChange={(e) => setSpeed(Number(e.target.value))}
-                className="bg-slate-900/70 text-white text-[10px] rounded-lg px-1.5 py-0.5 outline-none"
-                title="Speech Speed"
+                aria-label="Speech speed"
+                className="focus-ring bg-white/15 text-white text-[11px] rounded-lg px-1.5 py-1 outline-none"
               >
-                <option value={0.9}>0.9x</option>
-                <option value={1.05}>1.05x</option>
-                <option value={1.25}>1.25x</option>
-                <option value={1.5}>1.5x</option>
+                <option value={0.9} className="text-[#0F1F16]">0.9x</option>
+                <option value={1.05} className="text-[#0F1F16]">1.05x</option>
+                <option value={1.25} className="text-[#0F1F16]">1.25x</option>
+                <option value={1.5} className="text-[#0F1F16]">1.5x</option>
               </select>
-              <button type="button" onClick={() => setOpen(false)} className="text-white/80 hover:text-white cursor-pointer">
-                <X className="w-4 h-4" />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close voice assistant"
+                className="focus-ring p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 text-xs">
+          <div className="flex-1 overflow-y-auto cw-scroll p-4 space-y-2.5 text-xs bg-[#F6F8F6]" aria-live="polite">
             {messages.map((m, i) => (
               <div
                 key={i}
-                className={`p-2.5 rounded-2xl max-w-[88%] ${
+                className={`p-3 rounded-2xl max-w-[88%] leading-relaxed ${
                   m.role === 'user'
-                    ? 'ml-auto bg-emerald-500 text-slate-950 font-semibold'
-                    : 'bg-white/10 text-slate-100 border border-white/10'
+                    ? 'ml-auto bg-[#15803D] text-white font-medium'
+                    : 'bg-white text-[#0F1F16] border border-[#E2E8E2]'
                 }`}
               >
                 {m.text}
               </div>
             ))}
+            <div ref={messagesEndRef} />
           </div>
 
           {/* Quick Prompt Chips */}
-          <div className="px-3 pb-2 flex flex-wrap gap-1.5">
+          <div className="px-3.5 py-2.5 flex flex-wrap gap-1.5 border-t border-[#E2E8E2] bg-white">
             {prompts.map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => handleSend(p)}
-                className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-emerald-500/25 text-[10px] font-semibold text-emerald-200 border border-white/10 cursor-pointer"
+                className="focus-ring px-2.5 py-1 rounded-full bg-[#ECFDF3] hover:bg-[#DCFCE7] text-[11px] font-medium text-[#166534] border border-[#BBF7D0] transition"
               >
                 {p}
               </button>
@@ -270,30 +345,35 @@ export default function VoiceBot({ t, lang, locationState, weather }) {
               e.preventDefault();
               handleSend();
             }}
-            className="p-3 border-t border-white/10 flex items-center gap-2"
+            className="p-3 border-t border-[#E2E8E2] flex items-center gap-2 bg-white"
           >
             <button
               type="button"
               onClick={toggleVoiceInput}
-              className={`p-2 rounded-xl transition cursor-pointer ${
-                listening ? 'bg-rose-500 text-white animate-pulse' : 'bg-white/10 text-emerald-300 hover:bg-white/20'
+              aria-label={listening ? 'Stop listening' : 'Start voice input'}
+              aria-pressed={listening}
+              className={`focus-ring p-2 rounded-xl transition border ${
+                listening
+                  ? 'bg-[#DC2626] border-[#DC2626] text-white animate-pulse'
+                  : 'bg-[#F6F8F6] border-[#E2E8E2] text-[#15803D] hover:bg-[#ECFDF3]'
               }`}
-              title="Voice Input"
             >
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {listening ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
             </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask in any language..."
-              className="flex-1 bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400 outline-none"
+              aria-label="Ask Fasal Mitra"
+              className="focus-ring flex-1 cw-input rounded-xl px-3 py-2 text-xs"
             />
             <button
               type="submit"
-              className="p-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer"
+              aria-label="Send message"
+              className="focus-ring p-2 rounded-xl cw-btn-primary"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
             </button>
           </form>
         </div>

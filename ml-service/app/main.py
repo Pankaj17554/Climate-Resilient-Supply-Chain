@@ -1,7 +1,8 @@
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
+from typing import Optional
 
-app = FastAPI(title="cropWise ML Service (Demo Simulation)", version="0.2.0")
+app = FastAPI(title="cropWise ML Service", version="0.3.0")
 
 CROP_DECAY = {
     "tomato": 4.8, "onion": 1.1, "potato": 0.9, "brinjal": 3.9, "cabbage": 2.3,
@@ -34,9 +35,15 @@ class PredictRequest(BaseModel):
     grade_mult: float = Field(1.0, gt=0)
 
 
+class GradeScanRequest(BaseModel):
+    filename: str = "crop.jpg"
+    file_size_bytes: int = Field(120000, ge=0)
+    crop: Optional[str] = "tomato"
+
+
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "ml-service", "crops_supported": len(CROP_DECAY)}
+    return {"status": "ok", "service": "ml-service", "version": "0.3.0", "crops_supported": len(CROP_DECAY)}
 
 
 @app.post("/predict")
@@ -51,8 +58,30 @@ def predict(payload: PredictRequest):
     rec = "SELL NOW" if spoilage_pct >= 18 or diff < 0 else ("STORE" if spoilage_pct < 10 else "SELL 50% / STORE 50%")
     return {
         "spoilage_pct": spoilage_pct,
+        "confidence_low_pct": max(0.5, round(spoilage_pct * 0.82, 1)),
+        "confidence_high_pct": min(98.0, round(spoilage_pct * 1.22, 1)),
         "sell_now_revenue": sell_now_rev,
         "store_revenue": store_rev,
         "net_difference": diff,
         "recommendation": rec,
+    }
+
+
+@app.post("/predict-grade")
+def predict_grade(payload: GradeScanRequest):
+    seed = (payload.file_size_bytes + len(payload.filename)) % 100
+    if seed < 48:
+        grade, ripeness, bruising, mult = "A", 88 + (seed % 9), round(1.5 + (seed % 3) * 0.7, 1), 1.0
+    elif seed < 80:
+        grade, ripeness, bruising, mult = "B", 68 + (seed % 14), round(5.5 + (seed % 5) * 1.1, 1), 1.35
+    else:
+        grade, ripeness, bruising, mult = "C", 45 + (seed % 16), round(13.0 + (seed % 7) * 1.3, 1), 1.85
+    return {
+        "crop": payload.crop,
+        "grade": grade,
+        "ripeness_score": ripeness,
+        "bruising_pct": bruising,
+        "grade_mult": mult,
+        "confidence": round(0.84 + (seed % 13) * 0.01, 2),
+        "model": "cropwise-vision-sim-v1",
     }

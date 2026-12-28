@@ -16,7 +16,12 @@ const quoteSchema = new mongoose.Schema(
     deliveryFee: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
     initiatedBy: { type: String, enum: ['farmer', 'buyer'], default: 'farmer' },
-    status: { type: String, enum: ['pending', 'accepted', 'declined'], default: 'pending' },
+    status: { type: String, enum: ['pending', 'countered', 'accepted', 'declined', 'expired'], default: 'pending' },
+    round: { type: Number, default: 1 },
+    lastOfferBy: { type: String, default: '' },
+    expiresAt: { type: String, default: null },
+    volumeTiers: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    history: { type: [mongoose.Schema.Types.Mixed], default: [] },
     locationName: { type: String, default: '' },
   },
   { timestamps: true }

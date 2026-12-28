@@ -24,6 +24,8 @@ const batchSchema = new mongoose.Schema(
     },
     spoilagePct: { type: Number, default: 8.5 },
     recommendation: { type: String, default: 'SELL NOW' },
+    passportHash: { type: String, default: '' },
+    telemetry: { type: [mongoose.Schema.Types.Mixed], default: [] },
     status: { type: String, enum: ['active', 'sold', 'rescued'], default: 'active' },
   },
   { timestamps: true }

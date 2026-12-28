@@ -1,6 +1,12 @@
-// Temporary Demo ML Simulation + Optional Python FastAPI Proxy
-// Covers all 47 catalog crops, weather impact, storage type, freshness grade multiplier,
-// 0-14 day sell-vs-store forecast, split-batch optimizer, and Plan B rescue.
+// Upgraded Climate-Resilient ML Simulation + Optional Python FastAPI Proxy
+// Features:
+//  - Multi-day Open-Meteo forecast enrichment (14d) with graceful fallback
+//  - Confidence intervals (best / expected / worst case spoilage curves)
+//  - Optimal Split-Batch Solver (grid search 0%..100% step 5%)
+//  - Dew-point condensation risk & shelf_days_remaining & optimal sell-by date
+//  - Dynamic markdown pricing for at-risk batches
+//  - Agro-processor rescue unit matching & distance-adjusted net payouts
+//  - Mandi vs. Direct arbitrage engine
 
 export const CROP_DECAY = {
   // 26 Vegetables
@@ -63,7 +69,89 @@ const STORAGE_FACTOR = {
   'Cold Storage': 0.34,
 };
 
-export function simulateSpoilageAndProfit(input) {
+export const AGRO_PROCESSORS = [
+  { id: 'PROC-01', name: 'Sahyadri Agro Foods', specialty: 'Puree, Pulp & Frozen IQF', baseDistKm: 7.2, bonusRatio: 0.04, capacityKg: 3500 },
+  { id: 'PROC-02', name: 'Kisan Dehydration Hub', specialty: 'Flakes, Powder & Solar Drying', baseDistKm: 11.4, bonusRatio: 0.01, capacityKg: 2200 },
+  { id: 'PROC-03', name: 'Deccan Mill & Extracts', specialty: 'Oils, Flour & Concentrate', baseDistKm: 14.8, bonusRatio: 0.03, capacityKg: 5000 },
+];
+
+export function matchProcessors(cropKey, qty, currentPrice, distSeed = 0) {
+  const profile = CROP_DECAY[cropKey] || CROP_DECAY.tomato;
+  return AGRO_PROCESSORS.map((p, idx) => {
+    const distanceKm = Number((p.baseDistKm + ((distSeed + idx * 3) % 5) * 0.9).toFixed(1));
+    const freightCost = Math.round(distanceKm * 22);
+    const ratio = Math.min(0.92, profile.rescueRatio + p.bonusRatio);
+    const grossPayout = Math.round(qty * currentPrice * ratio);
+    const netPayout = Math.max(0, grossPayout - freightCost);
+    return {
+      processorId: p.id,
+      name: p.name,
+      specialty: p.specialty,
+      product: profile.rescueProduct,
+      distanceKm,
+      capacityKg: p.capacityKg,
+      freightCost,
+      grossPayout,
+      netPayout,
+      recommended: false,
+    };
+  })
+    .sort((a, b) => b.netPayout - a.netPayout)
+    .map((p, idx) => ({ ...p, recommended: idx === 0 }));
+}
+
+export function computeDynamicMarkdown(batch) {
+  const sp = Number(batch.spoilagePct ?? 0);
+  let discountPct = 0;
+  if (sp >= 28) discountPct = 18;
+  else if (sp >= 20) discountPct = 12;
+  else if (sp >= 14) discountPct = 7;
+
+  const originalPricePerKg = Number(batch.pricePerKg ?? 0);
+  const dynamicPricePerKg =
+    discountPct > 0
+      ? Math.max(1, Math.round(originalPricePerKg * (1 - discountPct / 100) * 10) / 10)
+      : originalPricePerKg;
+
+  const profile = CROP_DECAY[String(batch.itemId || 'tomato').toLowerCase()] || CROP_DECAY.tomato;
+  const shelfDaysRemaining = Math.max(
+    1,
+    Math.round(profile.shelfDays * Math.max(0.15, 1 - sp / 100))
+  );
+
+  return {
+    discountPct,
+    dynamicPricePerKg,
+    originalPricePerKg,
+    shelfDaysRemaining,
+    clearanceActive: discountPct > 0,
+  };
+}
+
+export async function fetchMultiDayForecast(lat, lon) {
+  if (lat === undefined || lon === undefined || Number.isNaN(Number(lat)) || Number.isNaN(Number(lon))) {
+    return null;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1400);
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${Number(lat).toFixed(3)}&longitude=${Number(lon).toFixed(3)}&daily=temperature_2m_max,precipitation_probability_max&forecast_days=14&timezone=auto`;
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.daily?.temperature_2m_max) return null;
+    return {
+      source: 'Open-Meteo 14d Forecast',
+      temps: data.daily.temperature_2m_max,
+      rainProbs: data.daily.precipitation_probability_max || [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function simulateSpoilageAndProfit(input, forecast = null) {
   const cropKey = String(input.crop || input.itemId || 'tomato').toLowerCase().replace(/\s+/g, '_');
   const profile = CROP_DECAY[cropKey] || CROP_DECAY.tomato;
 
@@ -72,28 +160,46 @@ export function simulateSpoilageAndProfit(input) {
   const forecastPrice = Math.max(1, Number(input.forecast_price ?? currentPrice * 1.14));
   const storage = STORAGE_FACTOR[input.storage] ? input.storage : 'Godown';
   const storageDays = Math.min(14, Math.max(0, Number(input.storage_days ?? input.storageDays ?? 3)));
-  const temp = Number(input.temperature_c ?? 29);
+  const baseTemp = Number(input.temperature_c ?? 29);
   const humidity = Number(input.humidity_pct ?? 68);
-  const rainProb = Number(input.rain_prob ?? 20);
+  const baseRainProb = Number(input.rain_prob ?? 20);
   const gradeMult = Number(input.grade_mult ?? input.gradeMult ?? 1.0);
   const splitSellPct = Math.min(100, Math.max(0, Number(input.split_sell_pct ?? 70)));
 
-  // Weather & Storage penalty simulation
   const storageFactor = STORAGE_FACTOR[storage] || 0.92;
-  const tempExcess = storage === 'Cold Storage' ? Math.max(0, temp - 20) * 0.015 : Math.max(0, temp - profile.optTemp) * 0.045;
-  const humDelta = storage === 'Cold Storage' ? 0 : Math.abs(humidity - profile.optHum) * 0.012;
-  const rainRisk = storage === 'Open' ? (rainProb / 100) * 0.55 : (rainProb / 100) * 0.12;
+  const storageCostPerKgPerDay = storage === 'Cold Storage' ? 0.55 : storage === 'Godown' ? 0.18 : 0.05;
 
-  const dailyRate = profile.baseDailyDecay * storageFactor * gradeMult * (1 + tempExcess + humDelta + rainRisk);
+  const rateForWeather = (t, rp) => {
+    const tempExcess =
+      storage === 'Cold Storage' ? Math.max(0, t - 20) * 0.015 : Math.max(0, t - profile.optTemp) * 0.045;
+    const humDelta = storage === 'Cold Storage' ? 0 : Math.abs(humidity - profile.optHum) * 0.012;
+    const rainRisk = storage === 'Open' ? (rp / 100) * 0.55 : (rp / 100) * 0.12;
+    return profile.baseDailyDecay * storageFactor * gradeMult * (1 + tempExcess + humDelta + rainRisk);
+  };
 
-  const calcSpoilageForDay = (d) => {
-    if (d <= 0) return Math.min(95, Math.round(dailyRate * 0.35 * 10) / 10);
-    const raw = 100 * (1 - Math.exp((-dailyRate * d) / 100));
+  const dailyRate = rateForWeather(baseTemp, baseRainProb);
+
+  // Dew point approximation (Magnus simple) -> condensation risk
+  const dewPointC = Math.round((baseTemp - (100 - humidity) / 5) * 10) / 10;
+  const dewGap = baseTemp - dewPointC;
+  const dewPointRisk =
+    storage === 'Cold Storage' ? 'low' : dewGap <= 4 ? 'high' : dewGap <= 8 ? 'moderate' : 'low';
+
+  const calcSpoilageForDay = (d, rateMult = 1.0) => {
+    if (d <= 0) return Math.min(95, Math.round(dailyRate * rateMult * 0.35 * 10) / 10);
+    let cumulative = 0;
+    for (let i = 0; i < d; i++) {
+      const fTemp = forecast?.temps?.[i] ?? baseTemp;
+      const fRain = forecast?.rainProbs?.[i] ?? baseRainProb;
+      cumulative += rateForWeather(fTemp, fRain) * rateMult;
+    }
+    const raw = 100 * (1 - Math.exp(-cumulative / 100));
     return Math.min(96, Math.max(0.5, Math.round(raw * 10) / 10));
   };
 
-  const spoilagePct = calcSpoilageForDay(storageDays);
-  const storageCostPerKgPerDay = storage === 'Cold Storage' ? 0.55 : storage === 'Godown' ? 0.18 : 0.05;
+  const spoilagePct = calcSpoilageForDay(storageDays, 1.0);
+  const spoilageBest = calcSpoilageForDay(storageDays, 0.8);
+  const spoilageWorst = calcSpoilageForDay(storageDays, 1.25);
 
   const sellNowRevenue = Math.round(qty * currentPrice);
   const usableRatio = Math.max(0, 1 - spoilagePct / 100);
@@ -102,7 +208,6 @@ export function simulateSpoilageAndProfit(input) {
   const storeRevenue = Math.max(0, Math.round(storeGross - storageCostTotal));
   const netDifference = storeRevenue - sellNowRevenue;
 
-  // Decision logic aligned with spec (SELL NOW green, SELL 50% / STORE 50% yellow, STORE red/action)
   let recommendation = 'SELL 50% / STORE 50%';
   let riskLevel = 'moderate';
   if (spoilagePct >= 18 || netDifference < -sellNowRevenue * 0.05) {
@@ -113,42 +218,94 @@ export function simulateSpoilageAndProfit(input) {
     riskLevel = 'low';
   }
 
-  // Build 0-14 day profit & spoilage curve for Recharts AreaChart
+  // Build 0-14 day profit & confidence curve
   const curve = [];
+  let optimalDay = 0;
+  let peakStoreNet = sellNowRevenue;
+
   for (let d = 0; d <= 14; d++) {
-    const sp = calcSpoilageForDay(d);
+    const sp = calcSpoilageForDay(d, 1.0);
+    const spLow = calcSpoilageForDay(d, 0.8);
+    const spHigh = calcSpoilageForDay(d, 1.25);
     const dayPrice = currentPrice + ((forecastPrice - currentPrice) * Math.min(1, d / Math.max(1, storageDays || 7)));
     const stCost = qty * d * storageCostPerKgPerDay;
     const stNet = Math.max(0, Math.round(qty * (1 - sp / 100) * dayPrice - stCost));
+    if (stNet > peakStoreNet) {
+      peakStoreNet = stNet;
+      optimalDay = d;
+    }
     curve.push({
       day: `D${d}`,
       dayNum: d,
       spoilagePct: sp,
+      spoilageBestPct: spLow,
+      spoilageWorstPct: spHigh,
       sellTodayNet: sellNowRevenue,
       storeNet: stNet,
     });
   }
 
-  // Smart Split-Batch math
-  const sellNowQty = Math.round((qty * splitSellPct) / 100);
-  const storeQty = qty - sellNowQty;
-  const splitSellRev = Math.round(sellNowQty * currentPrice);
-  const splitStoreRev = Math.max(
-    0,
-    Math.round(storeQty * usableRatio * forecastPrice - storeQty * storageDays * storageCostPerKgPerDay)
-  );
-  const splitTotalNet = splitSellRev + splitStoreRev;
+  const sellByDate = new Date(Date.now() + optimalDay * 86400000).toISOString().slice(0, 10);
 
-  // Plan B Processing Rescue (triggered at >= 20% spoilage)
+  // Smart Split-Batch math
+  const computeSplit = (pct) => {
+    const sellNowQty = Math.round((qty * pct) / 100);
+    const storeQty = qty - sellNowQty;
+    const splitSellRev = Math.round(sellNowQty * currentPrice);
+    const splitStoreRev = Math.max(
+      0,
+      Math.round(storeQty * usableRatio * forecastPrice - storeQty * storageDays * storageCostPerKgPerDay)
+    );
+    return {
+      sell_pct: pct,
+      store_pct: 100 - pct,
+      sell_qty_kg: sellNowQty,
+      store_qty_kg: storeQty,
+      sell_revenue: splitSellRev,
+      store_revenue: splitStoreRev,
+      total_net: splitSellRev + splitStoreRev,
+    };
+  };
+
+  const split = computeSplit(splitSellPct);
+
+  // Optimal Split Solver (risk-adjusted utility grid search)
+  let bestOpt = null;
+  const worstUsable = Math.max(0, 1 - spoilageWorst / 100);
+  for (let p = 0; p <= 100; p += 5) {
+    const s = computeSplit(p);
+    const worstStore = Math.max(
+      0,
+      Math.round(s.store_qty_kg * worstUsable * forecastPrice - s.store_qty_kg * storageDays * storageCostPerKgPerDay)
+    );
+    const worstTotal = s.sell_revenue + worstStore;
+    // Balanced objective: 72% expected net + 28% downside protection
+    const utility = s.total_net * 0.72 + worstTotal * 0.28;
+    if (!bestOpt || utility > bestOpt.utility) {
+      bestOpt = { ...s, worst_total: worstTotal, utility };
+    }
+  }
+
   const rescueTriggered = spoilagePct >= 20;
   const rescueRevenue = Math.round(qty * currentPrice * profile.rescueRatio);
+  const processors = matchProcessors(cropKey, qty, currentPrice, Math.round(baseTemp));
 
   return {
-    mode: 'demo-ml-simulation',
+    mode: forecast ? 'demo-ml+open-meteo-14d' : 'demo-ml-simulation',
+    forecast_source: forecast?.source || 'Current Snapshot',
     crop: cropKey,
     storage,
     storage_days: storageDays,
     spoilage_pct: spoilagePct,
+    confidence: {
+      best_pct: spoilageBest,
+      expected_pct: spoilagePct,
+      worst_pct: spoilageWorst,
+    },
+    dew_point_c: dewPointC,
+    dew_point_risk: dewPointRisk,
+    optimal_sell_day: optimalDay,
+    sell_by_date: sellByDate,
     risk_level: riskLevel,
     sell_now_revenue: sellNowRevenue,
     store_revenue: storeRevenue,
@@ -156,13 +313,18 @@ export function simulateSpoilageAndProfit(input) {
     net_difference: netDifference,
     recommendation,
     curve,
-    split: {
-      sell_pct: splitSellPct,
-      sell_qty_kg: sellNowQty,
-      store_qty_kg: storeQty,
-      sell_revenue: splitSellRev,
-      store_revenue: splitStoreRev,
-      total_net: splitTotalNet,
+    split,
+    optimal_split: {
+      sell_pct: bestOpt.sell_pct,
+      store_pct: bestOpt.store_pct,
+      total_net: bestOpt.total_net,
+      worst_case_net: bestOpt.worst_total,
+      rationale:
+        bestOpt.sell_pct >= 80
+          ? 'High decay/volatility favors locking cash immediately.'
+          : bestOpt.sell_pct <= 25
+          ? 'Low spoilage & strong upside support holding most stock.'
+          : `Balances immediate cash flow (${bestOpt.sell_pct}%) with forecast upside (${bestOpt.store_pct}%).`,
     },
     rescue_plan_b: {
       triggered: rescueTriggered,
@@ -170,15 +332,15 @@ export function simulateSpoilageAndProfit(input) {
       product: profile.rescueProduct,
       estimated_revenue: rescueRevenue,
       saved_loss_inr: Math.max(0, rescueRevenue - storeRevenue),
+      processors,
     },
   };
 }
 
 export async function evaluateWithMlOrSim(payload) {
   const mlUrl = process.env.ML_SERVICE_URL;
-  // Always compute full curve/split simulation so UI gets all fields cleanly,
-  // and optionally enrich with FastAPI /predict if configured and running.
-  const sim = simulateSpoilageAndProfit(payload);
+  const forecast = await fetchMultiDayForecast(payload.lat, payload.lon);
+  const sim = simulateSpoilageAndProfit(payload, forecast);
 
   if (mlUrl) {
     try {
@@ -207,7 +369,7 @@ export async function evaluateWithMlOrSim(payload) {
         return {
           ...sim,
           ...mlData,
-          mode: 'fastapi-ml+simulation',
+          mode: 'fastapi-ml+forecast-sim',
         };
       }
     } catch {
